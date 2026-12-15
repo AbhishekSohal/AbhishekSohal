@@ -49,7 +49,7 @@ Technologies I have worked with or studied; currently deepening my understanding
 ## `05 // git log --recent`
 
 <!-- ACTIVITY:START -->
-Activity will appear after the first successful workflow run.
+No recent public events.
 <!-- ACTIVITY:END -->
 
 ## `06 // contribution matrix`
