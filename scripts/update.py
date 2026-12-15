@@ -36,3 +36,15 @@ try:
   if len(lines)==5:break
  f=ROOT/'README.md'; s=f.read_text(); f.write_text(re.sub(r'(?<=<!-- ACTIVITY:START -->).*?(?=<!-- ACTIVITY:END -->)','\n'+('\n'.join(lines) or 'No recent public events.')+'\n',s,flags=re.S))
 except Exception as e:print('Activity sync failed:',e)
+ print("Update execution completed.", flush=True)
+
+for filename in ["telemetry.svg", "contributions.svg"]:
+    path = A / filename
+
+    if path.exists():
+        print(
+            f"{filename}: {path.stat().st_size} bytes",
+            flush=True
+        )
+    else:
+        raise FileNotFoundError(path)
