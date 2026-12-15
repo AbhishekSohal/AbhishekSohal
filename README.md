@@ -55,7 +55,19 @@ No recent public events.
 ## `06 // contribution matrix`
 
 <p align="center"><img src="assets/contributions.svg" width="100%" alt="Isometric contribution calendar" /></p>
-<p align="center"><img src="https://raw.githubusercontent.com/AbhishekSohal/AbhishekSohal/output/dist/github-contribution-grid-snake-dark.svg" width="100%" alt="Contribution snake" /></p>
+<p align="center">
+  <picture>
+    <source
+      media="(prefers-color-scheme: dark)"
+      srcset="https://raw.githubusercontent.com/AbhishekSohal/AbhishekSohal/output/github-contribution-grid-snake-dark.svg"
+    />
+    <img
+      src="https://raw.githubusercontent.com/AbhishekSohal/AbhishekSohal/output/github-contribution-grid-snake.svg"
+      alt="Contribution snake"
+      width="100%"
+    />
+  </picture>
+</p>
 
 ---
 <p align="center"><img src="assets/logo.svg" width="64" alt="AS monogram" /><br/> <code>SESSION ACTIVE // ALWAYS LEARNING</code><br/><img src="https://komarev.com/ghpvc/?username=AbhishekSohal&amp;color=38e9df&amp;style=flat-square&amp;label=PROFILE+VIEWS" alt="Profile views" /></p>
