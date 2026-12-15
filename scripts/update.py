@@ -1,6 +1,8 @@
 import os,json,urllib.request,datetime,re
 from pathlib import Path
 from xml.sax.saxutils import escape
+print("Starting cyber profile update...", flush=True)
+print("Script location:", __file__, flush=True)
 ROOT=Path(__file__).resolve().parents[1]; A=ROOT/'assets'; USER='AbhishekSohal'
 def request(url,query=None,token=None):
  headers={'User-Agent':'AS-profile','Accept':'application/json'}
