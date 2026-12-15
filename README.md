@@ -69,11 +69,26 @@ Technologies I have worked with or studied; currently deepening my understanding
 ## 05 // Active development
 
 <img src="assets/active.svg" width="100%" alt="Watchlist extension; learning LLMs, RAG, AI agents and system design" />
+<!-- ACTIVITY:START -->
+No recent public events.
+<!-- ACTIVITY:END -->
 
 ## 06 // contribution matrix
 
 <p align="center"><img src="assets/contributions.svg" width="100%" alt="Isometric contribution calendar" /></p>
-<p align="center"><img src="https://raw.githubusercontent.com/AbhishekSohal/AbhishekSohal/output/github-contribution-grid-snake-dark.svg" width="100%" alt="Contribution snake" /></p>
+<p align="center">
+  <picture>
+    <source
+      media="(prefers-color-scheme: dark)"
+      srcset="https://raw.githubusercontent.com/AbhishekSohal/AbhishekSohal/output/github-contribution-grid-snake-dark.svg"
+    />
+    <img
+      src="https://raw.githubusercontent.com/AbhishekSohal/AbhishekSohal/output/github-contribution-grid-snake.svg"
+      alt="Contribution snake"
+      width="100%"
+    />
+  </picture>
+</p>
 
 ---
 <p align="center"><img src="assets/footer.svg" width="100%" alt="End of transmission" /></p>

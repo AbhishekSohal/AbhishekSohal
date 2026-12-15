@@ -1,54 +1,363 @@
-import os, json, urllib.request, datetime, math
+
+import os
+import json
+import urllib.request
+import datetime
+import re
 from pathlib import Path
 from xml.sax.saxutils import escape
-A=Path(__file__).resolve().parents[1]/'assets'
-C='#38e9df'; P='#ff347f'; T='#bccbd7'
-def text(x,y,s,size=16,c=T):
-    return f'<text x="{x}" y="{y}" font-family="monospace" font-size="{size}" fill="{c}">{escape(str(s))}</text>'
-def save(name,h,body):
-    (A/name).write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="900" height="{h}" viewBox="0 0 900 {h}"><rect x="1" y="1" width="898" height="{h-2}" rx="12" fill="#080b12" stroke="#28515b"/>{body}</svg>',encoding='utf-8')
-    print('Generated',name,flush=True)
-def request(url,q,token=None):
-    headers={'User-Agent':'AS-profile','Accept':'application/json','Content-Type':'application/json'}
-    if token: headers['Authorization']='Bearer '+token
-    with urllib.request.urlopen(urllib.request.Request(url,data=json.dumps({'query':q}).encode(),headers=headers),timeout=30) as f: result=json.load(f)
-    if result.get('errors'): raise RuntimeError(str(result['errors']))
-    return result['data']
-def render(gh,lc,weeks,stamp):
-    body=text(25,32,'SYSTEM TELEMETRY // '+stamp,17,C)
-    for x in (20,460):body+=f'<rect x="{x}" y="50" width="420" height="245" rx="9" fill="#0d1620" stroke="#28515b"/>'
-    body+=text(40,80,'GITHUB // API VISIBLE',17,C)+text(40,135,gh[2],48,C)+text(40,158,'CONTRIBUTIONS',14)
-    totals=[sum(d['contributionCount'] for d in w['contributionDays']) for w in weeks][-24:]; peak=max(totals+[1])
-    for i,n in enumerate(totals):
-        h=35*n/peak; body+=f'<rect x="{40+i*15}" y="{207-h}" width="9" height="{max(h,1)}" fill="{C}" opacity=".65"/>'
-    body+=text(40,245,gh[0],25,C)+text(40,270,'PUBLIC REPOS',13)+text(245,245,gh[1],25,C)+text(245,270,'FOLLOWERS',13)
-    body+=text(480,80,'LEETCODE // SOLVED',17,C)
-    total=lc.get('All',0); circ=2*math.pi*61; offset=0
-    body+='<circle cx="555" cy="180" r="61" fill="none" stroke="#24343d" stroke-width="9"/>'
-    for i,(k,col) in enumerate(zip(['Easy','Medium','Hard'],[C,'#e9b949',P])):
-        n=lc.get(k,0); length=circ*n/total if total else 0
-        if length:body+=f'<circle cx="555" cy="180" r="61" fill="none" stroke="{col}" stroke-width="9" stroke-dasharray="{length} {circ}" stroke-dashoffset="{-offset}" transform="rotate(-90 555 180)"/>'
-        offset+=length; body+=text(645,135+i*48,k.upper(),15,col)+text(795,135+i*48,lc.get(k,'N/A'),20,col)
-    body+=f'<g text-anchor="middle">{text(555,183,lc.get("All","N/A"),31,C)}{text(555,204,"SOLVED",12)}</g>'
-    save('telemetry.svg',325,body+text(25,315,'GitHub totals reflect token visibility. N/A = unavailable.',12))
-    body=text(25,30,'CONTRIBUTION MATRIX // API VISIBLE',18,C); last=''
-    for i,w in enumerate(weeks):
-        for j,d in enumerate(w['contributionDays']):
-            n=d['contributionCount']; x=45+i*14+j*5; y=120+j*12; h=min(55,n*4); y-=h; col=C if n else '#24343d'
-            body+=f'<path d="M{x} {y}l9 -4 8 4 -9 4Z" fill="{col}"/><path d="M{x} {y}l8 4v{h}l-8 -4Z" fill="#1c6570"/><path d="M{x+8} {y+4}l9 -4v{h}l-9 4Z" fill="#12404c"/>'
-        if w['contributionDays']:
-            date=w['contributionDays'][0].get('date',''); month=date[:7]
-            if month!=last and date:
-                body+=text(45+i*14,52,datetime.date.fromisoformat(date).strftime('%b'),11); last=month
-    save('contributions.svg',235,body+text(25,220,f'{gh[2]} contributions | {stamp}',14))
-def main():
-    stamp=datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M UTC'); gh=['N/A']*3; lc={}; weeks=[]
-    try:
-        u=request('https://api.github.com/graphql','{ user(login:"AbhishekSohal") { repositories(privacy:PUBLIC,ownerAffiliations:OWNER) { totalCount } followers { totalCount } contributionsCollection { contributionCalendar { totalContributions weeks { contributionDays { date contributionCount } } } } } }',os.environ['GH_TOKEN'])['user']; cal=u['contributionsCollection']['contributionCalendar']; weeks=cal['weeks']; gh=[u['repositories']['totalCount'],u['followers']['totalCount'],cal['totalContributions']]; print('GitHub:',gh)
-    except Exception as e: print('::warning::GitHub sync failed:',e)
-    try:
-        rows=request('https://leetcode.com/graphql','{ matchedUser(username:"Abhishek_Sohal") { submitStatsGlobal { acSubmissionNum { difficulty count } } } }')['matchedUser']['submitStatsGlobal']['acSubmissionNum']; lc={r['difficulty']:r['count'] for r in rows}; print('LeetCode:',lc)
-    except Exception as e: print('::warning::LeetCode sync failed:',e)
-    if not weeks and not lc: raise RuntimeError('Both data sources failed; preserving existing assets')
-    render(gh,lc,weeks,stamp)
-if __name__=='__main__': main()
+
+print("Starting cyber profile update...", flush=True)
+
+ROOT = Path(__file__).resolve().parents[1]
+A = ROOT / "assets"
+USER = "AbhishekSohal"
+LEETCODE_USER = "Abhishek_Sohal"
+
+A.mkdir(parents=True, exist_ok=True)
+
+CYAN = "#38e9df"
+PINK = "#ff347f"
+BG = "#080b12"
+
+stamp = datetime.datetime.now(
+    datetime.timezone.utc
+).strftime("%Y-%m-%d %H:%M UTC")
+
+token = os.environ.get("GH_TOKEN")
+
+if not token:
+    raise RuntimeError("GH_TOKEN is missing")
+
+
+def request(url, query=None, token=None):
+    headers = {
+        "User-Agent": "AS-profile",
+        "Accept": "application/json"
+    }
+
+    if token:
+        headers["Authorization"] = "Bearer " + token
+
+    data = None
+
+    if query:
+        headers["Content-Type"] = "application/json"
+        data = json.dumps({"query": query}).encode()
+
+    req = urllib.request.Request(
+        url,
+        data=data,
+        headers=headers
+    )
+
+    with urllib.request.urlopen(req, timeout=30) as response:
+        result = json.load(response)
+
+    if isinstance(result, dict) and result.get("errors"):
+        raise RuntimeError(str(result["errors"]))
+
+    return result
+
+
+def text(x, y, s, size=17, color="#bccbd7"):
+    return (
+        f'<text x="{x}" y="{y}" '
+        f'font-family="monospace" '
+        f'font-size="{size}" fill="{color}">'
+        f'{escape(str(s))}</text>'
+    )
+
+
+def save(name, h, body):
+    path = A / name
+
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" '
+        f'width="900" height="{h}" '
+        f'viewBox="0 0 900 {h}">'
+        f'<rect width="900" height="{h}" '
+        f'rx="12" fill="{BG}"/>'
+        f'{body}</svg>'
+    )
+
+    path.write_text(svg, encoding="utf-8")
+
+    print(
+        f"Generated {name}: {path.stat().st_size} bytes",
+        flush=True
+    )
+
+
+# -----------------------------------------
+# 1. GitHub statistics and contributions
+# -----------------------------------------
+
+print("Fetching GitHub statistics...", flush=True)
+
+github_query = """
+{
+  user(login: "AbhishekSohal") {
+    repositories(
+      privacy: PUBLIC,
+      ownerAffiliations: OWNER
+    ) {
+      totalCount
+    }
+    followers {
+      totalCount
+    }
+    contributionsCollection {
+      contributionCalendar {
+        totalContributions
+        weeks {
+          contributionDays {
+            contributionCount
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+gh = ["N/A"] * 3
+failures = []
+
+try:
+    result = request(
+        "https://api.github.com/graphql",
+        github_query,
+        token
+    )
+
+    u = result["data"]["user"]
+
+    cal = u["contributionsCollection"][
+        "contributionCalendar"
+    ]
+
+    weeks = cal["weeks"]
+
+    gh = [
+        u["repositories"]["totalCount"],
+        u["followers"]["totalCount"],
+        cal["totalContributions"]
+    ]
+
+    print("GitHub statistics:", gh, flush=True)
+
+    body = text(
+        25, 30,
+        "CONTRIBUTION MATRIX // LAST YEAR",
+        18, CYAN
+    )
+
+    for i, w in enumerate(weeks):
+        for j, d in enumerate(w["contributionDays"]):
+
+            n = d["contributionCount"]
+
+            x = 65 + i * 14 + j * 5
+            y = 105 + j * 12
+
+            h = min(42, n * 4)
+            y -= h
+
+            c = CYAN if n else "#24343d"
+
+            body += (
+                f'<path d="M{x} {y}l10 -4 9 4 -10 4Z" '
+                f'fill="{c}"/>'
+                f'<path d="M{x} {y}l9 4v{h}l-9 -4Z" '
+                f'fill="#1c6570"/>'
+                f'<path d="M{x+9} {y+4}l10 -4v{h}l-10 4Z" '
+                f'fill="#12404c"/>'
+            )
+
+    body += text(
+        25, 205,
+        f"{cal['totalContributions']} contributions | {stamp}",
+        14
+    )
+
+    save("contributions.svg", 220, body)
+
+except Exception as e:
+    print(f"GitHub sync failed: {e!r}", flush=True)
+    failures.append("GitHub")
+
+    save(
+        "contributions.svg",
+        125,
+        text(25, 35, "CONTRIBUTION MATRIX", 18, CYAN)
+        + text(25, 75, "GitHub data unavailable", 17, PINK)
+        + text(25, 105, stamp, 12)
+    )
+
+
+# -----------------------------------------
+# 2. LeetCode statistics
+# -----------------------------------------
+
+print("Fetching LeetCode statistics...", flush=True)
+
+leetcode_query = """
+{
+  matchedUser(username: "Abhishek_Sohal") {
+    submitStatsGlobal {
+      acSubmissionNum {
+        difficulty
+        count
+      }
+    }
+  }
+}
+"""
+
+lc = {}
+
+try:
+    result = request(
+        "https://leetcode.com/graphql",
+        leetcode_query
+    )
+
+    rows = result["data"]["matchedUser"][
+        "submitStatsGlobal"
+    ]["acSubmissionNum"]
+
+    lc = {
+        r["difficulty"]: r["count"]
+        for r in rows
+    }
+
+    print("LeetCode statistics:", lc, flush=True)
+
+except Exception as e:
+    print(f"LeetCode sync failed: {e!r}", flush=True)
+    failures.append("LeetCode")
+
+
+# -----------------------------------------
+# 3. Generate telemetry SVG
+# -----------------------------------------
+
+print("Generating telemetry dashboard...", flush=True)
+
+labels = [
+    "PUBLIC REPOS",
+    "FOLLOWERS",
+    "CONTRIBUTIONS",
+    "LEETCODE SOLVED",
+    "EASY",
+    "MEDIUM",
+    "HARD"
+]
+
+values = gh + [
+    lc.get(k, "N/A")
+    for k in ["All", "Easy", "Medium", "Hard"]
+]
+
+body = text(
+    25, 32,
+    "SYSTEM TELEMETRY // " + stamp,
+    17, CYAN
+)
+
+for i, (label, value) in enumerate(zip(labels, values)):
+
+    x = 25 + (i % 4) * 220
+    y = 75 + (i // 4) * 85
+
+    body += text(x, y, label, 13)
+    body += text(x, y + 32, value, 27, CYAN)
+
+body += text(
+    25, 218,
+    "N/A = source unavailable at last sync",
+    12
+)
+
+save("telemetry.svg", 235, body)
+
+
+# -----------------------------------------
+# 4. Recent GitHub activity
+# -----------------------------------------
+
+print("Fetching recent GitHub activity...", flush=True)
+
+try:
+    events = request(
+        f"https://api.github.com/users/{USER}/events/public",
+        token=token
+    )
+
+    lines = []
+
+    for e in events:
+
+        name = e["repo"]["name"]
+        typ = e["type"]
+        date = e["created_at"][:10]
+
+        lines.append(
+            f"- `{date}` {typ} — "
+            f"[{name}](https://github.com/{name})"
+        )
+
+        if len(lines) == 5:
+            break
+
+    f = ROOT / "README.md"
+    s = f.read_text(encoding="utf-8")
+
+    activity = "\n".join(lines) or "No recent public events."
+
+    updated, count = re.subn(
+        r"(?<=<!-- ACTIVITY:START -->).*?(?=<!-- ACTIVITY:END -->)",
+        lambda match: "\n" + activity + "\n",
+        s,
+        flags=re.S
+    )
+
+    if count != 1:
+        raise RuntimeError("Activity markers missing or duplicated")
+
+    f.write_text(updated, encoding="utf-8")
+
+    print(f"Found {len(lines)} public events.", flush=True)
+
+except Exception as e:
+    print(f"Activity sync failed: {e!r}", flush=True)
+    failures.append("Activity")
+
+
+# -----------------------------------------
+# 5. Verify generated files
+# -----------------------------------------
+
+for filename in ["telemetry.svg", "contributions.svg"]:
+
+    path = A / filename
+
+    if not path.exists():
+        raise FileNotFoundError(path)
+
+    print(
+        f"Verified {filename}: {path.stat().st_size} bytes",
+        flush=True
+    )
+
+if failures:
+    print(
+        "::warning::Data synchronization failed for: "
+        + ", ".join(failures),
+        flush=True
+    )
+else:
+    print("All data sources synchronized successfully.", flush=True)
+
+print("Update execution completed.", flush=True)
