@@ -1,26 +1,21 @@
-name: Refresh cyber profile
-on:
-  workflow_dispatch:
-  schedule:
-    - cron: '17 3 * * *'
-permissions:
-  contents: write
-concurrency:
-  group: cyber-profile
-  cancel-in-progress: false
-jobs:
-  refresh:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: python scripts/update.py
+      - name: Generate profile assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - run: |
+        run: |
+          python -u scripts/update.py
+          git status --short
+          git diff --stat
+
+      - name: Commit and push updates
+        run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+
           git add README.md assets/telemetry.svg assets/contributions.svg
-          git diff --cached --quiet || (git commit -m 'Refresh profile telemetry' && git push)
+
+          if git diff --cached --quiet; then
+            echo "No generated changes to commit."
+          else
+            git commit -m "Refresh profile telemetry"
+            git push
+          fi
