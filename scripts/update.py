@@ -3,7 +3,8 @@ import os
 import json
 import urllib.request
 import datetime
-import re
+import math
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -113,6 +114,8 @@ github_query = """
         weeks {
           contributionDays {
             contributionCount
+            date
+            weekday
           }
         }
       }
@@ -147,41 +150,30 @@ try:
 
     print("GitHub statistics:", gh, flush=True)
 
-    body = text(
-        25, 30,
-        "CONTRIBUTION MATRIX // LAST YEAR",
-        18, CYAN
-    )
-
+    body = text(25, 30, "CONTRIBUTION MATRIX // LAST YEAR", 18, CYAN)
+    previous_month = None
     for i, w in enumerate(weeks):
-        for j, d in enumerate(w["contributionDays"]):
-
+        days = w["contributionDays"]
+        if days:
+            month = datetime.date.fromisoformat(days[0]["date"]).strftime("%b")
+            if month != previous_month:
+                body += text(45 + i * 14, 65, month, 11)
+                previous_month = month
+        for d in days:
             n = d["contributionCount"]
-
-            x = 65 + i * 14 + j * 5
-            y = 105 + j * 12
-
-            h = min(42, n * 4)
-            y -= h
-
+            j = d["weekday"]
+            x = 45 + i * 14 + j * 5
+            base = 125 + j * 15
+            h = min(48, n * 4)
+            y = base - h
             c = CYAN if n else "#24343d"
-
             body += (
-                f'<path d="M{x} {y}l10 -4 9 4 -10 4Z" '
-                f'fill="{c}"/>'
-                f'<path d="M{x} {y}l9 4v{h}l-9 -4Z" '
-                f'fill="#1c6570"/>'
-                f'<path d="M{x+9} {y+4}l10 -4v{h}l-10 4Z" '
-                f'fill="#12404c"/>'
+                f'<path d="M{x} {y}l8 -4 8 4 -8 4Z" fill="{c}"/>'
+                f'<path d="M{x} {y}l8 4v{h}l-8 -4Z" fill="#1c6570"/>'
+                f'<path d="M{x+8} {y+4}l8 -4v{h}l-8 4Z" fill="#12404c"/>'
             )
-
-    body += text(
-        25, 205,
-        f"{cal['totalContributions']} contributions | {stamp}",
-        14
-    )
-
-    save("contributions.svg", 220, body)
+    body += text(25, 255, f"{cal['totalContributions']} visible contributions | {stamp}", 14)
+    save("contributions.svg", 275, body)
 
 except Exception as e:
     print(f"GitHub sync failed: {e!r}", flush=True)
@@ -245,95 +237,34 @@ except Exception as e:
 
 print("Generating telemetry dashboard...", flush=True)
 
-labels = [
-    "PUBLIC REPOS",
-    "FOLLOWERS",
-    "CONTRIBUTIONS",
-    "LEETCODE SOLVED",
-    "EASY",
-    "MEDIUM",
-    "HARD"
-]
+def panel(x, y, w, h):
+    return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="10" fill="#101923" stroke="#28515b"/>'
 
-values = gh + [
-    lc.get(k, "N/A")
-    for k in ["All", "Easy", "Medium", "Hard"]
-]
-
-body = text(
-    25, 32,
-    "SYSTEM TELEMETRY // " + stamp,
-    17, CYAN
-)
-
-for i, (label, value) in enumerate(zip(labels, values)):
-
-    x = 25 + (i % 4) * 220
-    y = 75 + (i // 4) * 85
-
-    body += text(x, y, label, 13)
-    body += text(x, y + 32, value, 27, CYAN)
-
-body += text(
-    25, 218,
-    "N/A = source unavailable at last sync",
-    12
-)
-
-save("telemetry.svg", 235, body)
-
-
-# -----------------------------------------
-# 4. Recent GitHub activity
-# -----------------------------------------
-
-print("Fetching recent GitHub activity...", flush=True)
-
-try:
-    events = request(
-        f"https://api.github.com/users/{USER}/events/public",
-        token=token
-    )
-
-    lines = []
-
-    for e in events:
-
-        name = e["repo"]["name"]
-        typ = e["type"]
-        date = e["created_at"][:10]
-
-        lines.append(
-            f"- `{date}` {typ} — "
-            f"[{name}](https://github.com/{name})"
-        )
-
-        if len(lines) == 5:
-            break
-
-    f = ROOT / "README.md"
-    s = f.read_text(encoding="utf-8")
-
-    activity = "\n".join(lines) or "No recent public events."
-
-    updated, count = re.subn(
-        r"(?<=<!-- ACTIVITY:START -->).*?(?=<!-- ACTIVITY:END -->)",
-        lambda match: "\n" + activity + "\n",
-        s,
-        flags=re.S
-    )
-
-    if count != 1:
-        raise RuntimeError("Activity markers missing or duplicated")
-
-    f.write_text(updated, encoding="utf-8")
-
-    print(f"Found {len(lines)} public events.", flush=True)
-
-except Exception as e:
-    print(f"Activity sync failed: {e!r}", flush=True)
-    failures.append("Activity")
-
+body = text(25, 32, "SYSTEM TELEMETRY // " + stamp, 17, CYAN)
+body += panel(20, 52, 350, 245) + panel(385, 52, 495, 245)
+body += text(40, 83, "GITHUB // VISIBLE DATA", 16, CYAN)
+for i, (label, value) in enumerate(zip(["PUBLIC REPOS", "FOLLOWERS", "CONTRIBUTIONS"], gh)):
+    y = 120 + i * 65
+    body += text(40, y, label, 13) + text(40, y+29, value, 25, CYAN)
+body += text(405, 83, "LEETCODE // PROBLEM SOLVING", 16, CYAN)
+counts = [lc.get(k) for k in ["Easy", "Medium", "Hard"]]
+colors = [CYAN, "#f4bb58", PINK]
+body += '<circle cx="500" cy="185" r="67" fill="none" stroke="#26333f" stroke-width="13"/>'
+if all(isinstance(n, int) and n >= 0 for n in counts) and sum(counts):
+    circumference = 2 * math.pi * 67
+    offset = 0
+    for n, color in zip(counts, colors):
+        length = circumference * n / sum(counts)
+        if length:
+            body += f'<circle cx="500" cy="185" r="67" fill="none" stroke="{color}" stroke-width="13" stroke-dasharray="{length} {circumference-length}" stroke-dashoffset="{-offset}" transform="rotate(-90 500 185)"/>'
+        offset += length
+body += f'<text x="500" y="185" text-anchor="middle" font-family="monospace" font-size="30" fill="{CYAN}">{escape(str(lc.get("All", "N/A")))}</text>'
+body += '<text x="500" y="207" text-anchor="middle" font-family="monospace" font-size="12" fill="#bccbd7">SOLVED</text>'
+for i, (label, value, color) in enumerate(zip(["EASY", "MEDIUM", "HARD"], counts, colors)):
+    y = 125 + i * 60
+    body += text(610, y, label, 14, color) + text(610, y+26, value if value is not None else "N/A", 24, color)
+body += text(25, 323, "GitHub counts reflect token visibility; N/A = unavailable", 12)
+save("telemetry.svg", 340, body)
 
 # -----------------------------------------
 # 5. Verify generated files
@@ -346,6 +277,7 @@ for filename in ["telemetry.svg", "contributions.svg"]:
     if not path.exists():
         raise FileNotFoundError(path)
 
+    ET.parse(path)
     print(
         f"Verified {filename}: {path.stat().st_size} bytes",
         flush=True
